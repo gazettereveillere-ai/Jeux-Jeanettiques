@@ -332,6 +332,10 @@
     100%{transform:translateY(var(--scroll-dist,0px))}
   }
 
+  /* distinction visuelle de la 4e place (première ligne hors podium) */
+  #rankTable tbody tr:first-child td{background:rgba(201,162,39,.10)}
+  #rankTable tbody tr:first-child td.stick{background:rgba(238,228,196,.95)}
+
   /* marqueur visuel : le tour recommence à la 4e place */
   tr.loop-marker td{border-top:3px dashed var(--ember)!important;position:relative}
   tr.loop-marker td.stick-name::before{
@@ -806,7 +810,7 @@ async function triggerReveal(){
 }
 async function checkReveal(){
   if(!CONFIGURED) return;
-  const {data}=await sb.from("config").select("valeur").eq("cle","reveal").single();
+  const {data}=await sb.from("config").select("valeur").eq("cle","reveal").maybeSingle();
   if(!data) return;
   const v=data.valeur;
   if(v && v!=="0"){
@@ -996,8 +1000,10 @@ function updateScrollHint(){
 /* ===== défilement automatique du classement en mode plein cadre =====
    le podium (top 3) et l'en-tête des épreuves (thead) restent fixes ;
    seul le CORPS du tableau (tbody) défile en boucle continue.
-   Un double duplicata est marqué visuellement (ligne pointillée +
-   étiquette) pour signaler le retour au début de la liste. */
+   La distance de boucle est mesurée sur la POSITION RÉELLE de la
+   première ligne dupliquée dans le DOM (offsetTop), et non sur un
+   scrollHeight pris avant duplication — ce qui évite tout décalage
+   dû aux polices web pas encore stabilisées. */
 function setupTvScroll(){
   if(!document.body.classList.contains("tv-mode")) return;
   const table=$("#rankTable");
@@ -1012,23 +1018,30 @@ function setupTvScroll(){
   if(originalRows.length<4){ return; }
 
   const visibleH=wrap.clientHeight;
-  const contentH=tbody.scrollHeight;
-  if(contentH<=visibleH){ return; }
+  const contentHBefore=tbody.scrollHeight;
+  if(contentHBefore<=visibleH){ return; }
 
   originalRows.forEach((tr,i)=>{
     const clone=tr.cloneNode(true);
     clone.classList.add("loop-marker-clone");
-    /* la première ligne du duplicata marque visuellement le retour au début */
     if(i===0) clone.classList.add("loop-marker");
     tbody.appendChild(clone);
   });
 
-  const dist=contentH;
-  const speed=22;
-  const dur=Math.max(dist/speed,14);
-  tbody.style.setProperty("--scroll-dist",`-${dist}px`);
-  tbody.style.animationDuration=dur+"s";
-  requestAnimationFrame(()=>{ tbody.style.animation=`tvScroll ${dur}s linear infinite`; });
+  requestAnimationFrame(()=>{
+    const firstClone=tbody.querySelector("tr.loop-marker-clone");
+    let dist;
+    if(firstClone){
+      dist=firstClone.offsetTop - tbody.offsetTop;
+    } else {
+      dist=contentHBefore;
+    }
+    const speed=22;
+    const dur=Math.max(dist/speed,14);
+    tbody.style.setProperty("--scroll-dist",`-${dist}px`);
+    tbody.style.animationDuration=dur+"s";
+    tbody.style.animation=`tvScroll ${dur}s linear infinite`;
+  });
 }
 
 /* ===== rendu admin ===== */
