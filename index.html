@@ -332,6 +332,16 @@
     100%{transform:translateY(var(--scroll-dist,0px))}
   }
 
+  /* marqueur visuel : le tour recommence à la 4e place */
+  tr.loop-marker td{border-top:3px dashed var(--ember)!important;position:relative}
+  tr.loop-marker td.stick-name::before{
+    content:"↻ Le tour recommence";
+    position:absolute;top:-11px;left:8px;
+    background:var(--ember);color:#fff;
+    font-family:'Oswald',sans-serif;font-size:9px;letter-spacing:.06em;
+    text-transform:uppercase;padding:1px 8px;border-radius:999px;
+    white-space:nowrap;z-index:4}
+
   #exitTv{position:fixed;top:6px;right:6px;z-index:80;display:none;
     font:inherit;font-size:11px;padding:4px 10px;border-radius:999px;
     border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);
@@ -967,7 +977,9 @@ function renderRank(){
     tb.appendChild(tr);
   });
   updateScrollHint();
-  setupTvScroll();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    setTimeout(setupTvScroll,150);
+  }));
 }
 function updateScrollHint(){
   const sc=$("#rankScroll"), hint=$("#scrollHint");
@@ -983,7 +995,9 @@ function updateScrollHint(){
 
 /* ===== défilement automatique du classement en mode plein cadre =====
    le podium (top 3) et l'en-tête des épreuves (thead) restent fixes ;
-   seul le CORPS du tableau (tbody) défile en boucle continue. */
+   seul le CORPS du tableau (tbody) défile en boucle continue.
+   Un double duplicata est marqué visuellement (ligne pointillée +
+   étiquette) pour signaler le retour au début de la liste. */
 function setupTvScroll(){
   if(!document.body.classList.contains("tv-mode")) return;
   const table=$("#rankTable");
@@ -993,21 +1007,25 @@ function setupTvScroll(){
   if(!tbody) return;
   tbody.style.animation="none";
   tbody.style.transform="none";
-  const originalRows=Array.from(tbody.querySelectorAll("tr"));
+  tbody.querySelectorAll("tr.loop-marker-clone").forEach(n=>n.remove());
+  const originalRows=Array.from(tbody.querySelectorAll("tr:not(.loop-marker-clone)"));
   if(originalRows.length<4){ return; }
 
   const visibleH=wrap.clientHeight;
   const contentH=tbody.scrollHeight;
   if(contentH<=visibleH){ return; }
 
-  originalRows.forEach(tr=>{
+  originalRows.forEach((tr,i)=>{
     const clone=tr.cloneNode(true);
+    clone.classList.add("loop-marker-clone");
+    /* la première ligne du duplicata marque visuellement le retour au début */
+    if(i===0) clone.classList.add("loop-marker");
     tbody.appendChild(clone);
   });
 
   const dist=contentH;
-  const speed=38;
-  const dur=Math.max(dist/speed,8);
+  const speed=22;
+  const dur=Math.max(dist/speed,14);
   tbody.style.setProperty("--scroll-dist",`-${dist}px`);
   tbody.style.animationDuration=dur+"s";
   requestAnimationFrame(()=>{ tbody.style.animation=`tvScroll ${dur}s linear infinite`; });
@@ -1255,7 +1273,9 @@ function logout(){isAdmin=false;$("#adminPanel").classList.add("hide");$("#lockC
 $("#tabPublic").addEventListener("click",()=>{
   setTab("Public");
   document.body.classList.add("tv-mode");
-  setTimeout(setupTvScroll,50);
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    setTimeout(setupTvScroll,150);
+  }));
 });
 $("#tabAdmin").onclick=()=>{setTab("Admin");};
 $("#tabRegles").onclick=()=>{fillRegles();setTab("Regles");};
