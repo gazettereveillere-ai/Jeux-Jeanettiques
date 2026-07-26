@@ -281,7 +281,7 @@
     .s1{height:200px}.s2{height:150px}.s3{height:118px}
   }
 
-  /* ===== VUE PLEIN CADRE — calibrée 1365x911, ~19 joueurs ===== */
+  /* ===== VUE PLEIN CADRE — podium fixe + classement défilant ===== */
   body.tv-mode{overflow:hidden;height:100vh}
   body.tv-mode .wrap{max-width:100%;padding:10px 16px;height:100vh;
     display:flex;flex-direction:column}
@@ -313,8 +313,8 @@
   body.tv-mode .card:has(#rankTable){flex:1;display:flex;flex-direction:column;
     min-height:0;overflow:hidden}
   body.tv-mode .scroll-wrap{flex:1;min-height:0;display:flex;flex-direction:column}
-  body.tv-mode .scroll-x{flex:1;min-height:0}
-  body.tv-mode table{font-size:13px;height:100%}
+  body.tv-mode .scroll-x{flex:1;min-height:0;overflow:hidden}
+  body.tv-mode table{font-size:13px}
   body.tv-mode th,body.tv-mode td{padding:3px 6px}
   body.tv-mode td.rank{width:26px;font-size:14px}
   body.tv-mode th.stick-name,body.tv-mode td.stick-name{left:26px;min-width:110px}
@@ -322,7 +322,15 @@
   body.tv-mode .ephead{min-width:56px}
   body.tv-mode .ephead .epemo{font-size:13px}
   body.tv-mode .ephead .epname{font-size:8px}
-  body.tv-mode .scroll-hint{font-size:10px;margin-top:2px}
+  body.tv-mode .scroll-hint{display:none}
+
+  /* le tableau défile en boucle sous l'en-tête figé */
+  body.tv-mode #rankTable{animation:tvScroll linear infinite}
+  body.tv-mode #rankTable thead{position:sticky;top:0;z-index:3;background:var(--sand)}
+  @keyframes tvScroll{
+    0%{transform:translateY(0)}
+    100%{transform:translateY(var(--scroll-dist,0px))}
+  }
 
   #exitTv{position:fixed;top:6px;right:6px;z-index:80;display:none;
     font:inherit;font-size:11px;padding:4px 10px;border-radius:999px;
@@ -959,6 +967,7 @@ function renderRank(){
     tb.appendChild(tr);
   });
   updateScrollHint();
+  setupTvScroll();
 }
 function updateScrollHint(){
   const sc=$("#rankScroll"), hint=$("#scrollHint");
@@ -970,6 +979,38 @@ function updateScrollHint(){
   };
   sc.onscroll=check;
   setTimeout(check,60);
+}
+
+/* ===== défilement automatique du classement en mode plein cadre =====
+   le podium (top 3) reste fixe ; les lignes suivantes défilent en
+   boucle continue si elles dépassent la hauteur disponible. */
+function setupTvScroll(){
+  if(!document.body.classList.contains("tv-mode")) return;
+  const table=$("#rankTable");
+  const wrap=$("#rankScroll");
+  if(!table||!wrap) return;
+  table.style.animation="none";
+  table.style.transform="none";
+  const tbody=table.querySelector("tbody");
+  if(!tbody) return;
+  const originalRows=Array.from(tbody.querySelectorAll("tr"));
+  if(originalRows.length<4){ return; }
+
+  const visibleH=wrap.clientHeight;
+  const contentH=tbody.scrollHeight;
+  if(contentH<=visibleH){ return; }
+
+  originalRows.forEach(tr=>{
+    const clone=tr.cloneNode(true);
+    tbody.appendChild(clone);
+  });
+
+  const dist=contentH;
+  const speed=38;
+  const dur=Math.max(dist/speed,8);
+  table.style.setProperty("--scroll-dist",`-${dist}px`);
+  table.style.animationDuration=dur+"s";
+  requestAnimationFrame(()=>{ table.style.animation=`tvScroll ${dur}s linear infinite`; });
 }
 
 /* ===== rendu admin ===== */
@@ -1214,11 +1255,14 @@ function logout(){isAdmin=false;$("#adminPanel").classList.add("hide");$("#lockC
 $("#tabPublic").addEventListener("click",()=>{
   setTab("Public");
   document.body.classList.add("tv-mode");
+  setTimeout(setupTvScroll,50);
 });
 $("#tabAdmin").onclick=()=>{setTab("Admin");};
 $("#tabRegles").onclick=()=>{fillRegles();setTab("Regles");};
 $("#exitTv").onclick=()=>{
   document.body.classList.remove("tv-mode");
+  const table=$("#rankTable");
+  if(table){ table.style.animation="none"; }
 };
 function setTab(which){
   ["Public","Admin","Regles"].forEach(v=>{
