@@ -333,18 +333,8 @@
   }
 
   /* distinction visuelle de la 4e place (première ligne hors podium) */
-  #rankTable tbody tr:first-child td{background:rgba(201,162,39,.10)}
-  #rankTable tbody tr:first-child td.stick{background:rgba(238,228,196,.95)}
-
-  /* marqueur visuel : le tour recommence à la 4e place */
-  tr.loop-marker td{border-top:3px dashed var(--ember)!important;position:relative}
-  tr.loop-marker td.stick-name::before{
-    content:"↻ Le tour recommence";
-    position:absolute;top:-11px;left:8px;
-    background:var(--ember);color:#fff;
-    font-family:'Oswald',sans-serif;font-size:9px;letter-spacing:.06em;
-    text-transform:uppercase;padding:1px 8px;border-radius:999px;
-    white-space:nowrap;z-index:4}
+  #rankTable tbody tr.rank4-row td{background:rgba(201,162,39,.10)}
+  #rankTable tbody tr.rank4-row td.stick{background:rgba(238,228,196,.95)}
 
   #exitTv{position:fixed;top:6px;right:6px;z-index:80;display:none;
     font:inherit;font-size:11px;padding:4px 10px;border-radius:999px;
@@ -971,10 +961,11 @@ function renderRank(){
   const shown = rest.concat(zero);
   if(!shown.length){$("#emptyPublic").textContent="Seul le podium est renseigné pour l'instant.";return;}
   $("#emptyPublic").textContent="";
-  shown.forEach((row)=>{
+  shown.forEach((row,i)=>{
     const rankNum = r.indexOf(row)+1;
     const tr=el("tr");
     if(flash[row.p.id]) tr.className="flash";
+    if(i===0) tr.classList.add("rank4-row");
     tr.innerHTML=`<td class="rank stick stick-rank">${rankNum}${moveBadge(row.p.id)}</td><td class="stick stick-name">${esc(row.p.nom)}</td>`+
       row.perEpPts.map(v=>`<td class="pt">${v==null?"·":v}</td>`).join("")+
       `<td class="total">${row.total}</td>`;
@@ -1000,41 +991,54 @@ function updateScrollHint(){
 /* ===== défilement automatique du classement en mode plein cadre =====
    le podium (top 3) et l'en-tête des épreuves (thead) restent fixes ;
    seul le CORPS du tableau (tbody) défile en boucle continue.
-   La distance de boucle est mesurée via scrollHeight AVANT
-   duplication (donc la hauteur exacte des lignes originales) —
-   mesure fiable, contrairement à offsetTop sur des lignes de
-   tableau qui pouvait donner une valeur aberrante. */
+   Pour une boucle VRAIMENT invisible (peu importe 27 ou 60+ joueurs) :
+   on colle plusieurs copies du jeu de lignes à la suite (au moins 3,
+   plus si la liste est courte) et on ne fait défiler QUE la distance
+   d'un seul jeu — comme le contenu qui suit est identique, la
+   transition entre la fin d'un tour et le début du suivant est
+   invisible à l'œil, sans à-coup ni retour brutal en haut. */
+let tvScrollBusy=false;
 function setupTvScroll(){
   if(!document.body.classList.contains("tv-mode")) return;
+  if(tvScrollBusy) return;
+  tvScrollBusy=true;
   const table=$("#rankTable");
   const wrap=$("#rankScroll");
-  if(!table||!wrap) return;
+  if(!table||!wrap){ tvScrollBusy=false; return; }
   const tbody=table.querySelector("tbody");
-  if(!tbody) return;
+  if(!tbody){ tvScrollBusy=false; return; }
+
   tbody.style.animation="none";
   tbody.style.transform="none";
-  tbody.querySelectorAll("tr.loop-marker-clone").forEach(n=>n.remove());
-  const originalRows=Array.from(tbody.querySelectorAll("tr:not(.loop-marker-clone)"));
-  if(originalRows.length<4){ return; }
+  tbody.querySelectorAll("tr.loop-clone").forEach(n=>n.remove());
+
+  const originalRows=Array.from(tbody.querySelectorAll("tr"));
+  if(originalRows.length<4){ tvScrollBusy=false; return; }
 
   const visibleH=wrap.clientHeight;
   const originalContentH=tbody.scrollHeight;
-  if(originalContentH<=visibleH){ return; }
+  if(originalContentH<=visibleH){ tvScrollBusy=false; return; }
 
-  originalRows.forEach((tr,i)=>{
-    const clone=tr.cloneNode(true);
-    clone.classList.add("loop-marker-clone");
-    if(i===0) clone.classList.add("loop-marker");
-    tbody.appendChild(clone);
-  });
+  /* on ajoute assez de copies pour couvrir large : au moins 3 tours
+     complets, davantage si la liste est courte par rapport à l'écran */
+  const copiesNeeded = Math.max(3, Math.ceil((visibleH*2)/originalContentH)+1);
+  for(let c=0;c<copiesNeeded;c++){
+    originalRows.forEach(tr=>{
+      const clone=tr.cloneNode(true);
+      clone.classList.add("loop-clone");
+      tbody.appendChild(clone);
+    });
+  }
 
   requestAnimationFrame(()=>{
     const dist=originalContentH;
-    const speed=22;
-    const dur=Math.max(dist/speed,14);
+    /* vitesse ralentie pour laisser le temps de lire chaque ligne */
+    const speed=16;
+    const dur=Math.max(dist/speed,18);
     tbody.style.setProperty("--scroll-dist",`-${dist}px`);
     tbody.style.animationDuration=dur+"s";
     tbody.style.animation=`tvScroll ${dur}s linear infinite`;
+    tvScrollBusy=false;
   });
 }
 
