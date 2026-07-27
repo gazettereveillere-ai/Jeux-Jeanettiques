@@ -1000,10 +1000,10 @@ function updateScrollHint(){
 /* ===== défilement automatique du classement en mode plein cadre =====
    le podium (top 3) et l'en-tête des épreuves (thead) restent fixes ;
    seul le CORPS du tableau (tbody) défile en boucle continue.
-   La distance de boucle est mesurée sur la POSITION RÉELLE de la
-   première ligne dupliquée dans le DOM (offsetTop), et non sur un
-   scrollHeight pris avant duplication — ce qui évite tout décalage
-   dû aux polices web pas encore stabilisées. */
+   La distance de boucle est mesurée via scrollHeight AVANT
+   duplication (donc la hauteur exacte des lignes originales) —
+   mesure fiable, contrairement à offsetTop sur des lignes de
+   tableau qui pouvait donner une valeur aberrante. */
 function setupTvScroll(){
   if(!document.body.classList.contains("tv-mode")) return;
   const table=$("#rankTable");
@@ -1018,8 +1018,8 @@ function setupTvScroll(){
   if(originalRows.length<4){ return; }
 
   const visibleH=wrap.clientHeight;
-  const contentHBefore=tbody.scrollHeight;
-  if(contentHBefore<=visibleH){ return; }
+  const originalContentH=tbody.scrollHeight;
+  if(originalContentH<=visibleH){ return; }
 
   originalRows.forEach((tr,i)=>{
     const clone=tr.cloneNode(true);
@@ -1029,13 +1029,7 @@ function setupTvScroll(){
   });
 
   requestAnimationFrame(()=>{
-    const firstClone=tbody.querySelector("tr.loop-marker-clone");
-    let dist;
-    if(firstClone){
-      dist=firstClone.offsetTop - tbody.offsetTop;
-    } else {
-      dist=contentHBefore;
-    }
+    const dist=originalContentH;
     const speed=22;
     const dur=Math.max(dist/speed,14);
     tbody.style.setProperty("--scroll-dist",`-${dist}px`);
