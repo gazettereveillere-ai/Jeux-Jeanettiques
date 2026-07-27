@@ -312,7 +312,8 @@
 
   body.tv-mode .card:has(#rankTable){flex:1;display:flex;flex-direction:column;
     min-height:0;overflow:hidden}
-  body.tv-mode .scroll-wrap{flex:1;min-height:0;display:flex;flex-direction:column}
+  body.tv-mode .scroll-wrap{flex:1;min-height:0;display:flex;flex-direction:column;
+    overflow:hidden;position:relative}
   body.tv-mode .scroll-x{flex:1;min-height:0;overflow:hidden}
   body.tv-mode table{font-size:14px}
   body.tv-mode th,body.tv-mode td{padding:5px 8px}
@@ -323,6 +324,26 @@
   body.tv-mode .ephead .epemo{font-size:13px}
   body.tv-mode .ephead .epname{font-size:8px}
   body.tv-mode .scroll-hint{display:none}
+
+  /* transition de page : la page qui part glisse à gauche en
+     s'effaçant, la page qui arrive entre depuis la droite */
+  body.tv-mode #rankTable tbody{display:table-row-group}
+  body.tv-mode #rankTable tbody.page-out{
+    animation:pageOut .45s cubic-bezier(.4,0,.7,.3) forwards}
+  body.tv-mode #rankTable tbody.page-in{
+    animation:pageIn .45s cubic-bezier(.2,.8,.3,1) forwards}
+  @keyframes pageOut{
+    0%{opacity:1;transform:translateX(0)}
+    100%{opacity:0;transform:translateX(-60px)}
+  }
+  @keyframes pageIn{
+    0%{opacity:0;transform:translateX(60px)}
+    100%{opacity:1;transform:translateX(0)}
+  }
+  @media(prefers-reduced-motion:reduce){
+    body.tv-mode #rankTable tbody.page-out,
+    body.tv-mode #rankTable tbody.page-in{animation:none}
+  }
 
   /* la 4e place (première de chaque page) est repérable d'un coup d'œil */
   #rankTable tbody tr.rank4-row td{background:rgba(201,162,39,.10)}
@@ -949,7 +970,7 @@ function moveBadge(pid){
 let lastShown=[];
 
 function renderRank(){
-  const t=$("#rankTable"), thead=t.querySelector("thead"), tb=t.querySelector("tbody");
+  const t=$("#rankTable"), thead=t.querySelector("thead");
   const r=ranking();
   const flash=detectMoves(r);
   const htr=el("tr");
@@ -957,16 +978,28 @@ function renderRank(){
     epreuves.map(e=>`<th class="ephead"><span class="epemo">${epEmoji(e.nom)}</span><span class="epname">${esc(e.nom)}</span></th>`).join("")+
     `<th style="text-align:right">Total</th>`;
   thead.innerHTML=""; thead.appendChild(htr);
-  if(!r.length){$("#emptyPublic").textContent="Aucun participant pour le moment.";lastShown=[];tb.innerHTML="";renderPageDots();return;}
+
+  const tvMode=document.body.classList.contains("tv-mode");
+  let tb=t.querySelector("tbody");
+
+  if(!r.length){
+    $("#emptyPublic").textContent="Aucun participant pour le moment.";
+    lastShown=[]; tb.innerHTML=""; renderPageDots(); return;
+  }
   const rest = r.filter(x=>x.total>0).slice(3);
   const zero = r.filter(x=>x.total===0);
   const shown = rest.concat(zero);
   lastShown=shown.map((row,i)=>({row,rank:r.indexOf(row)+1,flash:!!flash[row.p.id]}));
-  if(!shown.length){$("#emptyPublic").textContent="Seul le podium est renseigné pour l'instant.";tb.innerHTML="";renderPageDots();return;}
+  if(!shown.length){
+    $("#emptyPublic").textContent="Seul le podium est renseigné pour l'instant.";
+    tb.innerHTML=""; renderPageDots(); return;
+  }
   $("#emptyPublic").textContent="";
 
-  if(document.body.classList.contains("tv-mode")){
-    renderPage(0);
+  if(tvMode){
+    /* en mode TV : on ne touche pas au tbody ici, la pagination
+       (qui tourne en continu via son propre timer) s'en charge */
+    renderPage(currentPage,false);
   } else {
     /* hors mode TV : tout afficher normalement, sans pagination */
     tb.innerHTML="";
@@ -981,7 +1014,6 @@ function renderRank(){
     });
   }
   updateScrollHint();
-  restartPagination();
 }
 function updateScrollHint(){
   const sc=$("#rankScroll"), hint=$("#scrollHint");
@@ -998,9 +1030,11 @@ function updateScrollHint(){
 /* ============================================================
    PAGINATION AUTOMATIQUE — mode plein cadre
    Aucune mesure de hauteur, aucun calcul de distance : on découpe
-   simplement lastShown en paquets de PAGE_SIZE lignes et on change
-   de paquet toutes les PAGE_SECONDS secondes. Fonctionne à
-   l'identique quel que soit l'écran, le zoom, ou le nombre de joueurs.
+   lastShown en paquets de PAGE_SIZE lignes et on change de paquet
+   toutes les PAGE_SECONDS secondes via un timer INDÉPENDANT,
+   démarré une seule fois à l'entrée en mode TV et jamais recréé
+   par les rafraîchissements de données — ce qui évite qu'il soit
+   silencieusement annulé par un appel concurrent à renderRank().
    ============================================================ */
 const PAGE_SIZE=12;
 const PAGE_SECONDS=7;
@@ -1010,14 +1044,21 @@ let currentPage=0;
 function totalPages(){
   return Math.max(1, Math.ceil(lastShown.length/PAGE_SIZE));
 }
-function renderPage(pageIdx){
-  const tb=$("#rankTable tbody");
-  if(!tb) return;
+
+/* animate=true déclenche la transition de glissement latéral ;
+   animate=false (utilisé lors d'un simple rafraîchissement de
+   données pendant qu'on reste sur la même page) redessine sans
+   animation pour ne pas faire clignoter l'écran à chaque saisie */
+function renderPage(pageIdx,animate){
+  const table=$("#rankTable");
+  const oldTb=table.querySelector("tbody");
+  if(!oldTb) return;
   const n=totalPages();
   currentPage=((pageIdx%n)+n)%n;
   const start=currentPage*PAGE_SIZE;
   const slice=lastShown.slice(start,start+PAGE_SIZE);
-  tb.innerHTML="";
+
+  const newTb=el("tbody");
   slice.forEach(({row,rank,flash},i)=>{
     const tr=el("tr");
     if(flash) tr.className="flash";
@@ -1025,8 +1066,19 @@ function renderPage(pageIdx){
     tr.innerHTML=`<td class="rank stick stick-rank">${rank}${moveBadge(row.p.id)}</td><td class="stick stick-name">${esc(row.p.nom)}</td>`+
       row.perEpPts.map(v=>`<td class="pt">${v==null?"·":v}</td>`).join("")+
       `<td class="total">${row.total}</td>`;
-    tb.appendChild(tr);
+    newTb.appendChild(tr);
   });
+
+  if(animate && document.body.classList.contains("tv-mode")){
+    oldTb.classList.add("page-out");
+    setTimeout(()=>{
+      table.replaceChild(newTb,oldTb);
+      newTb.classList.add("page-in");
+      setTimeout(()=>newTb.classList.remove("page-in"),460);
+    },440);
+  } else {
+    table.replaceChild(newTb,oldTb);
+  }
   renderPageDots();
 }
 function renderPageDots(){
@@ -1041,13 +1093,18 @@ function renderPageDots(){
     box.appendChild(dot);
   }
 }
-function restartPagination(){
-  if(pageTimer){ clearInterval(pageTimer); pageTimer=null; }
-  if(!document.body.classList.contains("tv-mode")) return;
-  if(totalPages()<=1) return;
+/* démarre le timer de pagination une seule fois — il tourne en
+   continu tant qu'on reste en mode TV, sans jamais être recréé
+   par les rafraîchissements de données */
+function startPaginationTimer(){
+  if(pageTimer) return;
   pageTimer=setInterval(()=>{
-    renderPage(currentPage+1);
+    if(totalPages()<=1) return;
+    renderPage(currentPage+1,true);
   },PAGE_SECONDS*1000);
+}
+function stopPaginationTimer(){
+  if(pageTimer){ clearInterval(pageTimer); pageTimer=null; }
 }
 
 /* ===== rendu admin ===== */
@@ -1293,14 +1350,14 @@ $("#tabPublic").addEventListener("click",()=>{
   setTab("Public");
   document.body.classList.add("tv-mode");
   currentPage=0;
-  renderPage(0);
-  restartPagination();
+  renderPage(0,false);
+  startPaginationTimer();
 });
 $("#tabAdmin").onclick=()=>{setTab("Admin");};
 $("#tabRegles").onclick=()=>{fillRegles();setTab("Regles");};
 $("#exitTv").onclick=()=>{
   document.body.classList.remove("tv-mode");
-  if(pageTimer){ clearInterval(pageTimer); pageTimer=null; }
+  stopPaginationTimer();
   renderRank();
 };
 function setTab(which){
