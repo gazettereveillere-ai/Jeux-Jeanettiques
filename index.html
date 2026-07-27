@@ -972,9 +972,9 @@ function renderRank(){
     tb.appendChild(tr);
   });
   updateScrollHint();
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    setTimeout(setupTvScroll,150);
-  }));
+  requestAnimationFrame(()=>{
+    setupTvScroll();
+  });
 }
 function updateScrollHint(){
   const sc=$("#rankScroll"), hint=$("#scrollHint");
@@ -991,17 +991,19 @@ function updateScrollHint(){
 /* ===== défilement automatique du classement en mode plein cadre =====
    le podium (top 3) et l'en-tête des épreuves (thead) restent fixes ;
    seul le CORPS du tableau (tbody) défile en boucle continue.
-   Pour une boucle VRAIMENT invisible (peu importe 27 ou 60+ joueurs) :
-   on colle plusieurs copies du jeu de lignes à la suite (au moins 3,
-   plus si la liste est courte) et on ne fait défiler QUE la distance
-   d'un seul jeu — comme le contenu qui suit est identique, la
-   transition entre la fin d'un tour et le début du suivant est
-   invisible à l'œil, sans à-coup ni retour brutal en haut. */
+
+   Pour être robuste face aux écrans/zooms différents : au lieu de se
+   fier à un délai fixe (qui peut être trop court sur certaines
+   machines), on ATTEND que la hauteur du tbody soit stable sur
+   plusieurs frames consécutives avant de mesurer quoi que ce soit.
+   Puis on colle plusieurs copies des lignes à la suite pour que la
+   boucle soit invisible, quel que soit le nombre de joueurs. */
 let tvScrollBusy=false;
 function setupTvScroll(){
   if(!document.body.classList.contains("tv-mode")) return;
   if(tvScrollBusy) return;
   tvScrollBusy=true;
+
   const table=$("#rankTable");
   const wrap=$("#rankScroll");
   if(!table||!wrap){ tvScrollBusy=false; return; }
@@ -1015,31 +1017,47 @@ function setupTvScroll(){
   const originalRows=Array.from(tbody.querySelectorAll("tr"));
   if(originalRows.length<4){ tvScrollBusy=false; return; }
 
-  const visibleH=wrap.clientHeight;
-  const originalContentH=tbody.scrollHeight;
-  if(originalContentH<=visibleH){ tvScrollBusy=false; return; }
+  let lastH=-1, stableCount=0;
+  function waitStable(){
+    const h=tbody.scrollHeight;
+    if(h===lastH){
+      stableCount++;
+    } else {
+      stableCount=0;
+      lastH=h;
+    }
+    if(stableCount<3){
+      requestAnimationFrame(waitStable);
+      return;
+    }
+    proceedWithMeasure(h);
+  }
 
-  /* on ajoute assez de copies pour couvrir large : au moins 3 tours
-     complets, davantage si la liste est courte par rapport à l'écran */
-  const copiesNeeded = Math.max(3, Math.ceil((visibleH*2)/originalContentH)+1);
-  for(let c=0;c<copiesNeeded;c++){
-    originalRows.forEach(tr=>{
-      const clone=tr.cloneNode(true);
-      clone.classList.add("loop-clone");
-      tbody.appendChild(clone);
+  function proceedWithMeasure(originalContentH){
+    const visibleH=wrap.clientHeight;
+    if(originalContentH<=visibleH){ tvScrollBusy=false; return; }
+
+    const copiesNeeded = Math.max(3, Math.ceil((visibleH*2)/originalContentH)+1);
+    for(let c=0;c<copiesNeeded;c++){
+      originalRows.forEach(tr=>{
+        const clone=tr.cloneNode(true);
+        clone.classList.add("loop-clone");
+        tbody.appendChild(clone);
+      });
+    }
+
+    requestAnimationFrame(()=>{
+      const dist=originalContentH;
+      const speed=16;
+      const dur=Math.max(dist/speed,18);
+      tbody.style.setProperty("--scroll-dist",`-${dist}px`);
+      tbody.style.animationDuration=dur+"s";
+      tbody.style.animation=`tvScroll ${dur}s linear infinite`;
+      tvScrollBusy=false;
     });
   }
 
-  requestAnimationFrame(()=>{
-    const dist=originalContentH;
-    /* vitesse ralentie pour laisser le temps de lire chaque ligne */
-    const speed=16;
-    const dur=Math.max(dist/speed,18);
-    tbody.style.setProperty("--scroll-dist",`-${dist}px`);
-    tbody.style.animationDuration=dur+"s";
-    tbody.style.animation=`tvScroll ${dur}s linear infinite`;
-    tvScrollBusy=false;
-  });
+  requestAnimationFrame(waitStable);
 }
 
 /* ===== rendu admin ===== */
@@ -1284,9 +1302,7 @@ function logout(){isAdmin=false;$("#adminPanel").classList.add("hide");$("#lockC
 $("#tabPublic").addEventListener("click",()=>{
   setTab("Public");
   document.body.classList.add("tv-mode");
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    setTimeout(setupTvScroll,150);
-  }));
+  requestAnimationFrame(()=>{ setupTvScroll(); });
 });
 $("#tabAdmin").onclick=()=>{setTab("Admin");};
 $("#tabRegles").onclick=()=>{fillRegles();setTab("Regles");};
