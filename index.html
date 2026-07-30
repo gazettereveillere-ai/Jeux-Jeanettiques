@@ -321,9 +321,11 @@
   body.tv-mode td.rank{width:46px;font-size:24px}
   body.tv-mode th.stick-name,body.tv-mode td.stick-name{left:46px;min-width:170px}
   body.tv-mode .mv{font-size:16px}
-  body.tv-mode .ephead{min-width:74px}
-  body.tv-mode .ephead .epemo{font-size:19px}
-  body.tv-mode .ephead .epname{font-size:11px}
+  /* noms d'épreuves : plus gros, colonnes resserrées, texte sur 2 lignes si besoin */
+  body.tv-mode .ephead{min-width:64px;max-width:100px}
+  body.tv-mode .ephead .epemo{font-size:22px}
+  body.tv-mode .ephead .epname{font-size:14px;font-weight:600;white-space:normal;line-height:1.15}
+  body.tv-mode #rankTable thead th{vertical-align:bottom;padding-bottom:10px}
   body.tv-mode .scroll-hint{display:none}
   body.tv-mode #pageDots{margin-top:10px}
 
