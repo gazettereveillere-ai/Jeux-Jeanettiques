@@ -315,18 +315,17 @@
   body.tv-mode .scroll-wrap{flex:1;min-height:0;display:flex;flex-direction:column;
     overflow:hidden;position:relative}
   body.tv-mode .scroll-x{flex:1;min-height:0;overflow:hidden}
-  /* lignes agrandies pour une meilleure lisibilité sur écran TV */
-  body.tv-mode table{font-size:17px}
-  body.tv-mode th,body.tv-mode td{padding:9px 10px}
-  body.tv-mode td.rank{width:36px;font-size:18px}
-  body.tv-mode th.stick-name,body.tv-mode td.stick-name{left:36px;min-width:140px}
-  body.tv-mode .mv{font-size:12px}
-  body.tv-mode .ephead{min-width:62px}
-  body.tv-mode .ephead .epemo{font-size:15px}
-  body.tv-mode .ephead .epname{font-size:9px}
+  /* lignes bien plus grosses, priorité totale à la lisibilité */
+  body.tv-mode table{font-size:22px}
+  body.tv-mode th,body.tv-mode td{padding:14px 14px}
+  body.tv-mode td.rank{width:46px;font-size:24px}
+  body.tv-mode th.stick-name,body.tv-mode td.stick-name{left:46px;min-width:170px}
+  body.tv-mode .mv{font-size:16px}
+  body.tv-mode .ephead{min-width:74px}
+  body.tv-mode .ephead .epemo{font-size:19px}
+  body.tv-mode .ephead .epname{font-size:11px}
   body.tv-mode .scroll-hint{display:none}
-  /* réduit le nombre de lignes par page pour compenser la hauteur accrue */
-  body.tv-mode #pageDots{margin-top:8px}
+  body.tv-mode #pageDots{margin-top:10px}
 
   /* transition de page : la page qui part glisse à gauche en
      s'effaçant, la page qui arrive entre depuis la droite */
@@ -1038,9 +1037,11 @@ function updateScrollHint(){
    démarré une seule fois à l'entrée en mode TV et jamais recréé
    par les rafraîchissements de données — ce qui évite qu'il soit
    silencieusement annulé par un appel concurrent à renderRank().
+   PAGE_SIZE volontairement réduit : priorité à la lisibilité,
+   quitte à avoir davantage de pages.
    ============================================================ */
-const PAGE_SIZE=10;
-const PAGE_SECONDS=7;
+const PAGE_SIZE=6;
+const PAGE_SECONDS=6;
 let pageTimer=null;
 let currentPage=0;
 
