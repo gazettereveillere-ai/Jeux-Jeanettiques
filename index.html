@@ -109,6 +109,8 @@
     margin-left:4px;letter-spacing:0;vertical-align:1px}
   .mv.up{color:var(--green)}
   .mv.down{color:var(--ember)}
+  .tb{display:inline-block;font-size:10px;color:var(--ember);margin-left:3px;
+    vertical-align:1px;cursor:help}
   @keyframes rowflash{
     0%{background:rgba(91,79,63,.16)}
     100%{background:transparent}
@@ -146,9 +148,11 @@
   .btn.gold{background:var(--gold);border-color:var(--gold);color:var(--ink)}
   .btn.sm{padding:6px 10px;font-size:13px}
   .row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
-  .grid-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;
+  .grid-row{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;
     padding:8px 0;border-bottom:1px solid var(--line)}
   .grid-row .acts{display:flex;gap:6px}
+  .tb-in{width:56px;text-align:center;font-family:'DejaVu Sans Mono',monospace;
+    padding:6px 4px;font-size:13px}
   .muted{color:var(--ink-soft);font-size:13px}
   .pill{display:inline-block;background:var(--sand);border:1px solid var(--line);
     border-radius:999px;padding:2px 10px;font-size:12px;font-family:'DejaVu Sans Mono',monospace}
@@ -428,6 +432,9 @@
           <input id="newPart" placeholder="Nom du participant" autocomplete="off">
           <button class="btn" id="addPart">Ajouter</button>
         </div>
+        <div class="info">Le champ <b>départage</b> ne sert qu'en cas d'égalité de points&nbsp;:
+          un nombre plus petit fait gagner l'ex æquo (comme un rang). Laisse vide sinon —
+          le tri se fait alors par ordre alphabétique.</div>
         <div id="partList"></div>
       </div>
 
@@ -924,7 +931,9 @@ function allPoints(){
   return {total, perEp};
 }
 
-/* ===== classement ===== */
+/* ===== classement =====
+   Tri : total décroissant, puis rang de départage croissant si les
+   DEUX joueurs en ont un (plus petit = meilleur), sinon par nom. */
 function ranking(){
   const {total,perEp}=allPoints();
   const rows=participants.map(p=>{
@@ -933,6 +942,8 @@ function ranking(){
   });
   rows.sort((a,b)=>{
     if(b.total!==a.total) return b.total-a.total;
+    const ta=a.p.tiebreak, tb=b.p.tiebreak;
+    if(ta!=null && tb!=null && ta!==tb) return ta-tb;
     return a.p.nom.localeCompare(b.p.nom);
   });
   return rows;
@@ -973,6 +984,11 @@ function moveBadge(pid){
   if(d>0) return `<span class="mv up">▲${d}</span>`;
   return `<span class="mv down">▼${Math.abs(d)}</span>`;
 }
+/* petit repère visuel discret si un départage a été appliqué */
+function tieBadge(p){
+  if(p.tiebreak==null) return "";
+  return `<span class="tb" title="Départage manuel appliqué">⚖</span>`;
+}
 
 /* dernier tableau de "reste du classement" calculé, pour la pagination */
 let lastShown=[];
@@ -1012,7 +1028,7 @@ function renderRank(){
       const tr=el("tr");
       if(flash) tr.className="flash";
       if(i===0) tr.classList.add("rank4-row");
-      tr.innerHTML=`<td class="rank stick stick-rank">${rank}${moveBadge(row.p.id)}</td><td class="stick stick-name">${esc(row.p.nom)}</td>`+
+      tr.innerHTML=`<td class="rank stick stick-rank">${rank}${moveBadge(row.p.id)}</td><td class="stick stick-name">${esc(row.p.nom)}${tieBadge(row.p)}</td>`+
         row.perEpPts.map(v=>`<td class="pt">${v==null?"·":v}</td>`).join("")+
         `<td class="total">${row.total}</td>`;
       tb.appendChild(tr);
@@ -1057,7 +1073,7 @@ function renderPage(pageIdx,animate){
     const tr=el("tr");
     if(flash) tr.className="flash";
     if(start+i===0) tr.classList.add("rank4-row");
-    tr.innerHTML=`<td class="rank stick stick-rank">${rank}${moveBadge(row.p.id)}</td><td class="stick stick-name">${esc(row.p.nom)}</td>`+
+    tr.innerHTML=`<td class="rank stick stick-rank">${rank}${moveBadge(row.p.id)}</td><td class="stick stick-name">${esc(row.p.nom)}${tieBadge(row.p)}</td>`+
       row.perEpPts.map(v=>`<td class="pt">${v==null?"·":v}</td>`).join("")+
       `<td class="total">${row.total}</td>`;
     newTb.appendChild(tr);
@@ -1100,10 +1116,6 @@ function stopPaginationTimer(){
 
 /* ============================================================
    IMAGE DU CLASSEMENT FINAL
-   Dessine sur un <canvas> : podium détaillé (3 premiers, médailles,
-   points) + tableau complet de tout le monde, dans le style du
-   site (fond crème, dorures). Puis déclenche le téléchargement
-   en PNG. Aucune dépendance externe, tout est dessiné à la main.
    ============================================================ */
 async function generateFinalImage(){
   const btn=$("#snapBtn");
@@ -1130,17 +1142,14 @@ async function generateFinalImage(){
     canvas.width=W; canvas.height=H;
     const ctx=canvas.getContext("2d");
 
-    /* fond crème uni, dans les tons du site */
     ctx.fillStyle="#f0e9d8";
     ctx.fillRect(0,0,W,H);
 
-    /* liseré doré tout en haut */
     ctx.fillStyle="#c9a227";
     ctx.fillRect(0,0,W,8);
 
     let y=44;
 
-    /* titre */
     ctx.fillStyle="#241c14";
     ctx.textAlign="center";
     ctx.font="700 40px Georgia, serif";
@@ -1151,7 +1160,6 @@ async function generateFinalImage(){
     ctx.fillText("Édition 2026 — Classement final",W/2,y);
     y+=16;
 
-    /* séparateur doré */
     ctx.strokeStyle="#c9a227";
     ctx.lineWidth=2;
     ctx.beginPath();
@@ -1159,7 +1167,6 @@ async function generateFinalImage(){
     ctx.stroke();
     y+=54;
 
-    /* ===== PODIUM DÉTAILLÉ (3 premiers) ===== */
     const order=[1,0,2];
     const medals=["🥇","🥈","🥉"];
     const stepColors=[["#f2d873","#c9a227"],["#c8cdd3","#9aa0a6"],["#d6a476","#b07a4a"]];
@@ -1204,11 +1211,9 @@ async function generateFinalImage(){
       ctx.font="600 15px monospace";
       ctx.fillText(r[idx].total+" pts",x+colW/2,stepY+90);
 
-      /* socle sombre */
       ctx.fillStyle="#241c14";
       ctx.fillRect(x-4,baseY,colW+8,10);
 
-      /* label 1er/2e/3e sous le socle */
       ctx.fillStyle=idx===0?"#c9a227":(idx===1?"#9aa0a6":"#b07a4a");
       ctx.font="700 26px Georgia, serif";
       ctx.fillText(labels[idx],x+colW/2,baseY+40);
@@ -1216,20 +1221,17 @@ async function generateFinalImage(){
 
     y=baseY+70;
 
-    /* séparateur */
     ctx.strokeStyle="#d6cbb2";
     ctx.lineWidth=1;
     ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(W-40,y); ctx.stroke();
     y+=36;
 
-    /* titre tableau */
     ctx.fillStyle="#241c14";
     ctx.font="700 22px Georgia, serif";
     ctx.textAlign="left";
     ctx.fillText("CLASSEMENT COMPLET",44,y);
     y+=20;
 
-    /* en-tête colonnes */
     ctx.fillStyle="#5b4f3f";
     ctx.font="700 12px monospace";
     ctx.fillText("RANG",44,y+20);
@@ -1243,7 +1245,6 @@ async function generateFinalImage(){
     ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(W-40,y); ctx.stroke();
     y+=8;
 
-    /* lignes du tableau complet */
     r.forEach((row,i)=>{
       const rank=i+1;
       if(i%2===0){
@@ -1281,7 +1282,6 @@ async function generateFinalImage(){
     ctx.font="italic 14px Georgia, serif";
     ctx.fillText("Veni vidi méchoui.",W/2,y);
 
-    /* téléchargement */
     const link=document.createElement("a");
     link.download="classement-final-jeux-jeannettiques-2026.png";
     link.href=canvas.toDataURL("image/png");
@@ -1300,7 +1300,15 @@ function renderAdmin(){
   const pl=$("#partList"); pl.innerHTML="";
   participants.forEach(p=>{
     const d=el("div","grid-row");
-    d.innerHTML=`<span>${esc(p.nom)} <span class="pill">${total[p.id]||0} pts</span></span>`;
+    const left=el("span"); left.innerHTML=`${esc(p.nom)} <span class="pill">${total[p.id]||0} pts</span>`;
+    const tbInp=el("input","tb-in");
+    tbInp.type="number"; tbInp.placeholder="—"; tbInp.title="Rang de départage (plus petit = mieux classé)";
+    if(p.tiebreak!=null) tbInp.value=p.tiebreak;
+    tbInp.onchange=()=>{
+      const v=tbInp.value.trim();
+      const num = v==="" ? null : parseInt(v);
+      setTiebreak(p.id, isNaN(num)?null:num);
+    };
     const acts=el("div","acts");
     const bEdit=el("button","btn ghost sm");
     bEdit.textContent="Modifier";
@@ -1309,7 +1317,7 @@ function renderAdmin(){
     bDel.textContent="Suppr.";
     bDel.onclick=()=>delPart(p.id);
     acts.append(bEdit,bDel);
-    d.appendChild(acts); pl.appendChild(d);
+    d.append(left,tbInp,acts); pl.appendChild(d);
   });
   if(!participants.length)pl.innerHTML='<p class="muted">Aucun participant.</p>';
 
@@ -1427,7 +1435,7 @@ function renderAll(){renderPodium();renderRank();if(isAdmin)renderAdmin();}
 
 async function addPart(){
   const nom=$("#newPart").value.trim(); if(!nom)return; $("#newPart").value="";
-  if(!CONFIGURED){participants.push({id:Date.now(),nom});renderAll();return;}
+  if(!CONFIGURED){participants.push({id:Date.now(),nom,tiebreak:null});renderAll();return;}
   await sb.from("participants").insert({nom}); loadAll();
 }
 async function editPart(id,ancien){
@@ -1441,6 +1449,21 @@ async function editPart(id,ancien){
   }
   const {error}=await sb.from("participants").update({nom:v}).eq("id",id);
   if(error){ alert("Modification impossible : "+error.message); return; }
+  loadAll();
+}
+/* enregistre (ou efface) le rang de départage manuel d'un participant */
+async function setTiebreak(id,val){
+  if(!CONFIGURED){
+    const p=participants.find(x=>x.id===id); if(p)p.tiebreak=val;
+    renderAll(); return;
+  }
+  const {error}=await sb.from("participants").update({tiebreak:val}).eq("id",id);
+  if(error){
+    console.error("Erreur départage :",error);
+    alert("Impossible d'enregistrer le départage : "+error.message+
+          "\n\nVérifie qu'une colonne 'tiebreak' (nombre, nullable) existe dans la table participants.");
+    return;
+  }
   loadAll();
 }
 async function delPart(id){
@@ -1584,7 +1607,7 @@ $("#revealBtn").onclick=()=>{
 function demoData(){
   $("#foot").innerHTML="⚠️ Mode démo — configure SUPABASE_URL et SUPABASE_ANON pour le live. (code admin démo : <b>demo</b>)";
   epreuves=[{id:1,nom:"Chamboule-tout",ordre:1},{id:2,nom:"Pétanque – précision",ordre:2},{id:3,nom:"Mölkky",ordre:3}];
-  participants=[{id:1,nom:"Francis"},{id:2,nom:"Marie-Christine"},{id:3,nom:"Hugo"},{id:4,nom:"Janine"},{id:5,nom:"Cléo"}];
+  participants=[{id:1,nom:"Francis",tiebreak:null},{id:2,nom:"Marie-Christine",tiebreak:null},{id:3,nom:"Hugo",tiebreak:null},{id:4,nom:"Janine",tiebreak:null},{id:5,nom:"Cléo",tiebreak:null}];
   places=[
     {participant_id:1,epreuve_id:1,place:7},{participant_id:2,epreuve_id:1,place:10},
     {participant_id:3,epreuve_id:1,place:5},{participant_id:4,epreuve_id:1,place:3},
