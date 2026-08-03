@@ -119,6 +119,11 @@
     border:1px solid var(--line);background:var(--paper);color:var(--ink-soft);
     cursor:pointer;transition:.15s;margin-left:auto}
   .sound-btn.on{background:var(--green);border-color:var(--green);color:#fff}
+  .snap-btn{font:inherit;font-size:13px;padding:5px 12px;border-radius:999px;
+    border:1px solid var(--gold);background:var(--paper);color:var(--ink-soft);
+    cursor:pointer;transition:.15s}
+  .snap-btn:hover{background:var(--gold);color:var(--ink)}
+  .snap-btn:disabled{opacity:.6;cursor:wait}
   .scroll-x{overflow-x:auto;-webkit-overflow-scrolling:touch}
   .ephead{text-align:center;min-width:96px;vertical-align:bottom}
   .ephead .epemo{display:block;font-size:20px;line-height:1.4;margin-bottom:2px}
@@ -298,7 +303,6 @@
   body.tv-mode .card{margin-top:0;padding:8px 14px;flex-shrink:0}
   body.tv-mode .card h2{font-size:16px;margin-bottom:6px}
 
-  /* podium nettement agrandi, lisible et bien contrasté sur le fond photo */
   body.tv-mode .card:has(.podium){background:rgba(245,240,228,.99)}
   body.tv-mode .podium{margin:8px auto 4px;gap:18px;max-width:640px}
   body.tv-mode .podcol{max-width:190px}
@@ -331,8 +335,6 @@
   body.tv-mode .scroll-hint{display:none}
   body.tv-mode #pageDots{margin-top:10px}
 
-  /* transition de page : la page qui part glisse à gauche en
-     s'effaçant, la page qui arrive entre depuis la droite */
   body.tv-mode #rankTable tbody{display:table-row-group}
   body.tv-mode #rankTable tbody.page-out{
     animation:pageOut .45s cubic-bezier(.4,0,.7,.3) forwards}
@@ -351,11 +353,9 @@
     body.tv-mode #rankTable tbody.page-in{animation:none}
   }
 
-  /* la 4e place (première de chaque page) est repérable d'un coup d'œil */
   #rankTable tbody tr.rank4-row td{background:rgba(201,162,39,.10)}
   #rankTable tbody tr.rank4-row td.stick{background:rgba(238,228,196,.95)}
 
-  /* pastilles de pagination, discrètes, en bas du tableau */
   #pageDots{display:flex;justify-content:center;gap:6px;margin-top:6px;flex-shrink:0}
   #pageDots span{width:7px;height:7px;border-radius:50%;background:var(--line);
     transition:background .3s,transform .3s}
@@ -393,7 +393,9 @@
   <!-- ============ PUBLIC ============ -->
   <section id="viewPublic">
     <div class="card">
-      <h2><span class="live-dot"></span>Podium</h2>
+      <h2><span class="live-dot"></span>Podium
+        <button class="snap-btn" id="snapBtn" style="margin-left:auto">📸 Image du classement final</button>
+      </h2>
       <div class="podium" id="podium"></div>
     </div>
     <div class="card">
@@ -1003,11 +1005,8 @@ function renderRank(){
   $("#emptyPublic").textContent="";
 
   if(tvMode){
-    /* en mode TV : on ne touche pas au tbody ici, la pagination
-       (qui tourne en continu via son propre timer) s'en charge */
     renderPage(currentPage,false);
   } else {
-    /* hors mode TV : tout afficher normalement, sans pagination */
     tb.innerHTML="";
     lastShown.forEach(({row,rank,flash},i)=>{
       const tr=el("tr");
@@ -1035,14 +1034,6 @@ function updateScrollHint(){
 
 /* ============================================================
    PAGINATION AUTOMATIQUE — mode plein cadre
-   Aucune mesure de hauteur, aucun calcul de distance : on découpe
-   lastShown en paquets de PAGE_SIZE lignes et on change de paquet
-   toutes les PAGE_SECONDS secondes via un timer INDÉPENDANT,
-   démarré une seule fois à l'entrée en mode TV et jamais recréé
-   par les rafraîchissements de données — ce qui évite qu'il soit
-   silencieusement annulé par un appel concurrent à renderRank().
-   PAGE_SIZE volontairement réduit : priorité à la lisibilité,
-   quitte à avoir davantage de pages.
    ============================================================ */
 const PAGE_SIZE=6;
 const PAGE_SECONDS=6;
@@ -1052,11 +1043,6 @@ let currentPage=0;
 function totalPages(){
   return Math.max(1, Math.ceil(lastShown.length/PAGE_SIZE));
 }
-
-/* animate=true déclenche la transition de glissement latéral ;
-   animate=false (utilisé lors d'un simple rafraîchissement de
-   données pendant qu'on reste sur la même page) redessine sans
-   animation pour ne pas faire clignoter l'écran à chaque saisie */
 function renderPage(pageIdx,animate){
   const table=$("#rankTable");
   const oldTb=table.querySelector("tbody");
@@ -1101,9 +1087,6 @@ function renderPageDots(){
     box.appendChild(dot);
   }
 }
-/* démarre le timer de pagination une seule fois — il tourne en
-   continu tant qu'on reste en mode TV, sans jamais être recréé
-   par les rafraîchissements de données */
 function startPaginationTimer(){
   if(pageTimer) return;
   pageTimer=setInterval(()=>{
@@ -1114,6 +1097,202 @@ function startPaginationTimer(){
 function stopPaginationTimer(){
   if(pageTimer){ clearInterval(pageTimer); pageTimer=null; }
 }
+
+/* ============================================================
+   IMAGE DU CLASSEMENT FINAL
+   Dessine sur un <canvas> : podium détaillé (3 premiers, médailles,
+   points) + tableau complet de tout le monde, dans le style du
+   site (fond crème, dorures). Puis déclenche le téléchargement
+   en PNG. Aucune dépendance externe, tout est dessiné à la main.
+   ============================================================ */
+async function generateFinalImage(){
+  const btn=$("#snapBtn");
+  btn.disabled=true;
+  const oldTxt=btn.textContent;
+  btn.textContent="⏳ Génération…";
+
+  try{
+    const r=ranking().filter(x=>x.total>0);
+    if(!r.length){
+      alert("Aucun score enregistré pour le moment.");
+      return;
+    }
+
+    const W=1000;
+    const rowH=44;
+    const headerH=210;
+    const podiumH=260;
+    const tableHeaderH=60;
+    const footerH=50;
+    const H=headerH+podiumH+tableHeaderH+r.length*rowH+footerH+40;
+
+    const canvas=document.createElement("canvas");
+    canvas.width=W; canvas.height=H;
+    const ctx=canvas.getContext("2d");
+
+    /* fond crème uni, dans les tons du site */
+    ctx.fillStyle="#f0e9d8";
+    ctx.fillRect(0,0,W,H);
+
+    /* liseré doré tout en haut */
+    ctx.fillStyle="#c9a227";
+    ctx.fillRect(0,0,W,8);
+
+    let y=44;
+
+    /* titre */
+    ctx.fillStyle="#241c14";
+    ctx.textAlign="center";
+    ctx.font="700 40px Georgia, serif";
+    ctx.fillText("LES JEUX JEANNETTIQUES",W/2,y);
+    y+=38;
+    ctx.font="italic 20px Georgia, serif";
+    ctx.fillStyle="#5b4f3f";
+    ctx.fillText("Édition 2026 — Classement final",W/2,y);
+    y+=16;
+
+    /* séparateur doré */
+    ctx.strokeStyle="#c9a227";
+    ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(W/2-60,y+18); ctx.lineTo(W/2+60,y+18);
+    ctx.stroke();
+    y+=54;
+
+    /* ===== PODIUM DÉTAILLÉ (3 premiers) ===== */
+    const order=[1,0,2];
+    const medals=["🥇","🥈","🥉"];
+    const stepColors=[["#f2d873","#c9a227"],["#c8cdd3","#9aa0a6"],["#d6a476","#b07a4a"]];
+    const stepHeights=[130,100,80];
+    const labels=["1er","2e","3e"];
+    const colW=170, gap=18;
+    const totalW=colW*3+gap*2;
+    let baseX=(W-totalW)/2;
+    const baseY=y+stepHeights[0]+20;
+
+    order.forEach((idx,pos)=>{
+      if(!r[idx]) return;
+      const x=baseX+pos*(colW+gap);
+      const h=stepHeights[idx];
+      const [c1,c2]=stepColors[idx];
+      const stepY=baseY-h;
+
+      const grad=ctx.createLinearGradient(0,stepY,0,stepY+h);
+      grad.addColorStop(0,c1); grad.addColorStop(1,c2);
+      ctx.fillStyle=grad;
+      ctx.beginPath();
+      const rad=10;
+      ctx.moveTo(x+rad,stepY);
+      ctx.lineTo(x+colW-rad,stepY);
+      ctx.arcTo(x+colW,stepY,x+colW,stepY+rad,rad);
+      ctx.lineTo(x+colW,stepY+h);
+      ctx.lineTo(x,stepY+h);
+      ctx.lineTo(x,stepY+rad);
+      ctx.arcTo(x,stepY,x+rad,stepY,rad);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.textAlign="center";
+      ctx.font="34px sans-serif";
+      ctx.fillText(medals[idx],x+colW/2,stepY+40);
+
+      ctx.fillStyle="#1a1108";
+      ctx.font="700 20px Georgia, serif";
+      const nm=r[idx].p.nom.length>16 ? r[idx].p.nom.slice(0,15)+"…" : r[idx].p.nom;
+      ctx.fillText(nm,x+colW/2,stepY+68);
+
+      ctx.font="600 15px monospace";
+      ctx.fillText(r[idx].total+" pts",x+colW/2,stepY+90);
+
+      /* socle sombre */
+      ctx.fillStyle="#241c14";
+      ctx.fillRect(x-4,baseY,colW+8,10);
+
+      /* label 1er/2e/3e sous le socle */
+      ctx.fillStyle=idx===0?"#c9a227":(idx===1?"#9aa0a6":"#b07a4a");
+      ctx.font="700 26px Georgia, serif";
+      ctx.fillText(labels[idx],x+colW/2,baseY+40);
+    });
+
+    y=baseY+70;
+
+    /* séparateur */
+    ctx.strokeStyle="#d6cbb2";
+    ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(W-40,y); ctx.stroke();
+    y+=36;
+
+    /* titre tableau */
+    ctx.fillStyle="#241c14";
+    ctx.font="700 22px Georgia, serif";
+    ctx.textAlign="left";
+    ctx.fillText("CLASSEMENT COMPLET",44,y);
+    y+=20;
+
+    /* en-tête colonnes */
+    ctx.fillStyle="#5b4f3f";
+    ctx.font="700 12px monospace";
+    ctx.fillText("RANG",44,y+20);
+    ctx.fillText("PARTICIPANT",130,y+20);
+    ctx.textAlign="right";
+    ctx.fillText("TOTAL",W-44,y+20);
+    ctx.textAlign="left";
+    y+=32;
+
+    ctx.strokeStyle="#d6cbb2";
+    ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(W-40,y); ctx.stroke();
+    y+=8;
+
+    /* lignes du tableau complet */
+    r.forEach((row,i)=>{
+      const rank=i+1;
+      if(i%2===0){
+        ctx.fillStyle="rgba(217,203,178,.25)";
+        ctx.fillRect(40,y,W-80,rowH);
+      }
+      let rankColor="#3a4a5a";
+      if(rank===1) rankColor="#c9a227";
+      else if(rank===2) rankColor="#9aa0a6";
+      else if(rank===3) rankColor="#b07a4a";
+
+      ctx.fillStyle=rankColor;
+      ctx.font="700 18px Georgia, serif";
+      ctx.textAlign="left";
+      ctx.fillText(String(rank),44,y+28);
+
+      ctx.fillStyle="#241c14";
+      ctx.font="18px Georgia, serif";
+      ctx.fillText(row.p.nom,130,y+28);
+
+      ctx.fillStyle="#241c14";
+      ctx.font="700 18px monospace";
+      ctx.textAlign="right";
+      ctx.fillText(String(row.total),W-44,y+28);
+      ctx.textAlign="left";
+
+      y+=rowH;
+      ctx.strokeStyle="#e5ddc9";
+      ctx.beginPath(); ctx.moveTo(40,y); ctx.lineTo(W-40,y); ctx.stroke();
+    });
+
+    y+=30;
+    ctx.textAlign="center";
+    ctx.fillStyle="#5b4f3f";
+    ctx.font="italic 14px Georgia, serif";
+    ctx.fillText("Veni vidi méchoui.",W/2,y);
+
+    /* téléchargement */
+    const link=document.createElement("a");
+    link.download="classement-final-jeux-jeannettiques-2026.png";
+    link.href=canvas.toDataURL("image/png");
+    link.click();
+
+  } finally {
+    btn.disabled=false;
+    btn.textContent=oldTxt;
+  }
+}
+$("#snapBtn").onclick=generateFinalImage;
 
 /* ===== rendu admin ===== */
 function renderAdmin(){
