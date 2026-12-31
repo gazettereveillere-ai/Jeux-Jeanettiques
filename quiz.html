@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Le Grand Quiz des Jeux Jeannettiques 2027</title>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;700;800&family=Lora:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{--bleu:#0E6171;--nuit:#083e49;--or:#C2A53D;--papier:#f4f7f6;--encre:#17302f;--gris:#566b6a;--ok:#1f7a4d;--non:#a8382f;--trait:#cfdcda}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--papier);color:var(--encre);font:18px/1.5 Lora,Georgia,serif}
+h1,h2,button,.t,label,th{font-family:"League Spartan",Arial,sans-serif}
+header{background:var(--bleu);color:#fff;padding:36px 18px 30px;text-align:center;border-bottom:6px solid var(--or)}
+h1{margin:0;font-size:clamp(34px,8vw,58px);line-height:.95;font-weight:800;text-wrap:balance}
+header p{margin:12px auto 0;max-width:34em}
+main{max-width:720px;margin:0 auto;padding:26px 18px 60px}
+section{margin-bottom:38px}
+h2{font-size:28px;margin:0 0 12px;color:var(--bleu);line-height:1.1}
+label{display:block;font-weight:700;margin:14px 0 4px}
+input{width:100%;font:inherit;font-size:20px;padding:12px;border:2px solid var(--trait);border-radius:8px;background:#fff;color:inherit}
+button{font-size:20px;font-weight:700;line-height:1.2;padding:14px 18px;border-radius:8px;border:2px solid var(--bleu);background:var(--bleu);color:#fff;cursor:pointer;min-height:52px}
+button:focus-visible,input:focus-visible{outline:4px solid var(--or);outline-offset:2px}
+button:disabled{cursor:default}
+#go{width:100%;margin-top:18px}
+.lien{background:none;border:0;color:var(--bleu);text-decoration:underline;padding:8px;font-size:17px;min-height:44px}
+.moi{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+.moi b{font:800 34px "League Spartan",Arial,sans-serif;color:var(--bleu)}
+.q{background:#fff;border-radius:10px;padding:20px;margin-bottom:16px;border:1px solid var(--trait)}
+.q.une{border:3px solid var(--or)}
+.t{color:var(--gris);font-size:17px;font-weight:500}
+.q h3{font:600 22px/1.35 Lora,Georgia,serif;margin:6px 0 16px}
+.choix{display:grid;gap:10px}
+.choix button{text-align:left;background:#fff;color:var(--encre);border-color:var(--trait)}
+.choix button:not(:disabled):hover{border-color:var(--bleu)}
+.choix .sel{border-color:var(--bleu);background:#e2efef}
+.choix .bon{border-color:var(--ok);background:#e2f2e9;color:#124c30}
+.choix .faux{border-color:var(--non);background:#f8e6e3;color:#74241d}
+.valider{margin-top:14px;width:100%}
+.res{margin:14px 0 0}
+.res b{font-family:"League Spartan",Arial,sans-serif;font-size:20px}
+.msg{padding:12px 14px;border-radius:8px;background:#f8e6e3;color:#74241d;margin:14px 0 0}
+.essai{background:var(--or);color:#241c00;text-align:center;padding:10px;font-weight:600}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--trait)}
+th{color:var(--gris);font-weight:500}
+td:first-child{font:700 20px "League Spartan",Arial,sans-serif;width:3em}
+td:last-child,th:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.toi td{background:#fbf4dc}
+ul{padding-left:1.2em;margin:0}li{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="essai" id="essai" hidden>Mode essai : rien n'est enregistré tant que la clé du site n'est pas mise.</div>
+<header>
+  <h1>Le Grand Quiz des Jeux Jeannettiques</h1>
+  <p>Une question chaque vendredi, du 1er janvier au méchoui du dimanche 1er août 2027. Prends de l'avance sur la famille !</p>
+</header>
+<main>
+  <section id="porte" hidden>
+    <h2>Entre dans le jeu</h2>
+    <form id="f">
+      <label for="nom">Ton prénom</label>
+      <input id="nom" autocomplete="given-name" maxlength="30" required placeholder="Exemple : Mathieu R.">
+      <label for="code">Un code à 4 chiffres</label>
+      <input id="code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+      <p>La première fois, tu choisis ton code. Note-le : il te servira à revenir. N'utilise pas celui de ta carte bancaire.</p>
+      <button id="go">Jouer</button>
+      <div class="msg" id="err" role="alert" hidden></div>
+    </form>
+  </section>
+  <section id="jeu" hidden>
+    <div class="moi"><div><span id="qui"></span><br><b id="pts"></b></div><button class="lien" id="sortir">Changer de joueur</button></div>
+    <div id="alerte" class="msg" role="alert" hidden></div>
+    <div id="questions"></div>
+    <p id="suite"></p>
+  </section>
+  <section><h2>Le classement</h2><div id="classement">Chargement…</div></section>
+  <section><h2>La règle</h2>
+    <ul>
+      <li>Bonne réponse dans la semaine : <strong>10 points</strong>.</li>
+      <li>Bonne réponse en retard : <strong>5 points</strong>. On peut donc commencer quand on veut.</li>
+      <li>Une seule réponse par question, sans retour en arrière.</li>
+      <li>Fin du quiz le dimanche 1er août 2027 à 10 h.</li>
+      <li>Bonus de départ pour les Jeux Jeannettiques 2027 : <strong>10 points</strong> au premier du quiz, <strong>8</strong> au deuxième, <strong>6</strong> au troisième et <strong>2</strong> à tous les autres participants.</li>
+    </ul>
+  </section>
+</main>
+<script>
+// === LES 2 LIGNES A REMPLIR : reprendre la même clé que dans le site des Jeux Jeannettiques ===
+const SUPABASE_URL = "https://aaozrdgtmlcmuhhzbohu.supabase.co";
+const SUPABASE_KEY = "COLLE_LA_CLE_ICI";
+
+const $=i=>document.getElementById(i), ESSAI=SUPABASE_KEY==="COLLE_LA_CLE_ICI";
+const mem={get(){try{return JSON.parse(localStorage.getItem("quiz2027"))}catch{return null}},set(v){try{v?localStorage.setItem("quiz2027",JSON.stringify(v)):localStorage.removeItem("quiz2027")}catch{}}};
+let moi=null;
+const demo={joueurs:[{nom:"Exemple Lucie",points:20,reponses:2},{nom:"Exemple Paul",points:10,reponses:2}],
+ q:[{num:2,theme:"Rébus",question:"🐝 🍯 Que fabrique-t-elle ?",choix:["Du miel","Du lait","De la soie","Du sucre"],b:1,e:"Question d'essai, elle n'est pas dans le vrai quiz.",ouvre_le:"2027-01-08",retard:false},
+    {num:1,theme:"Culture G",question:"Combien y a-t-il de jours dans une semaine ?",choix:["5","6","7","8"],b:3,e:"Question d'essai, elle n'est pas dans le vrai quiz.",ouvre_le:"2027-01-01",retard:true}]};
+async function appel(f,p={}){
+  if(ESSAI){
+    if(f==="quiz_entrer"){if(!/^\d{4}$/.test(p.p_code))throw Error("Le code doit faire 4 chiffres.");return{id:"essai",nom:p.p_nom.trim()}}
+    if(f==="quiz_repondre"){const q=demo.q.find(x=>x.num===p.p_num);q.reponse=p.p_choix;q.bonne=q.b;q.explication=q.e;q.points=p.p_choix===q.b?(q.retard?5:10):0;return{}}
+    if(f==="quiz_etat")return{termine:false,points_semaine:10,points_retard:5,total:31,prochaine:"2027-01-15",questions:demo.q.map(({b,e,...x})=>x)};
+    const l=[...demo.joueurs];if(moi)l.push({nom:moi.nom,points:demo.q.reduce((s,x)=>s+(x.points||0),0),reponses:demo.q.filter(x=>x.reponse).length});
+    l.sort((a,b)=>b.points-a.points);return l.map(x=>({...x,rang:1+l.filter(y=>y.points>x.points).length}));
+  }
+  let r;try{r=await fetch(SUPABASE_URL+"/rest/v1/rpc/"+f,{method:"POST",headers:{apikey:SUPABASE_KEY,...(SUPABASE_KEY.startsWith("sb_")?{}:{Authorization:"Bearer "+SUPABASE_KEY}),"Content-Type":"application/json"},body:JSON.stringify(p)})}
+  catch{throw Error("Pas de connexion. Réessaie dans un instant.")}
+  const d=await r.json().catch(()=>null);
+  if(!r.ok){const e=Error(d&&d.code==="P0001"?d.message:"Le quiz ne répond pas. Réessaie dans un instant.");e.refus=!!d&&d.code==="P0001";throw e}
+  return d;
+}
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const jour=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+const pl=n=>n+(n>1?" points":" point");
+function carte(q,etat,une){
+  const c=el("article","q"+(une?" une":"")),fait=q.reponse!=null;
+  c.append(el("div","t",`Question ${q.num} sur ${etat.total} · ${q.theme}`+(!fait&&!etat.termine?` · ${pl(q.retard?etat.points_retard:etat.points_semaine)}`:"")));
+  c.append(el("h3","",q.question));
+  const g=el("div","choix");let sel=null;
+  const v=el("button","valider","Valider ma réponse");v.disabled=true;v.style.opacity=.5;
+  q.choix.forEach((t,i)=>{const n=i+1,b=el("button","",t);b.type="button";
+    if(q.bonne!=null){b.disabled=true;if(n===q.bonne){b.className="bon";b.textContent=t+" ✓"}else if(n===q.reponse){b.className="faux";b.textContent=t+" ✗"}}
+    else{b.setAttribute("aria-pressed","false");b.onclick=()=>{sel=n;[...g.children].forEach(x=>{x.className="";x.setAttribute("aria-pressed","false")});b.className="sel";b.setAttribute("aria-pressed","true");v.disabled=false;v.style.opacity=1}}
+    g.append(b)});
+  c.append(g);
+  if(q.bonne==null){v.onclick=async()=>{v.disabled=true;[...g.children].forEach(b=>b.disabled=true);$("alerte").hidden=true;
+      try{await appel("quiz_repondre",{p_joueur:moi.id,p_code:moi.code,p_num:q.num,p_choix:sel});await charge()}
+      catch(e){$("alerte").textContent=e.message;$("alerte").hidden=false;$("alerte").scrollIntoView({block:"center"});if(e.refus)charge().catch(()=>{});else{v.disabled=false;[...g.children].forEach(b=>b.disabled=false)}}};c.append(v)}
+  else{const p=el("p","res");p.append(el("b","",!fait?"Tu n'as pas répondu. ":q.points>0?`Bravo, +${pl(q.points)} ! `:"Raté ! "),q.explication||"");c.append(p)}
+  return c;
+}
+async function classement(){
+  try{const l=await appel("quiz_classement"),z=$("classement");z.replaceChildren();
+    if(!l.length){z.textContent="Personne n'a encore joué. Sois le premier !";return}
+    const t=el("table"),h=el("tr");["Rang","Joueur","Points"].forEach(x=>h.append(el("th","",x)));t.append(h);
+    l.forEach(j=>{const r=el("tr",moi&&j.nom===moi.nom?"toi":"");r.append(el("td","",j.rang),el("td","",j.nom),el("td","",j.points));t.append(r)});z.append(t)
+  }catch(e){$("classement").textContent=e.message}
+}
+async function charge(){
+  const s=await appel("quiz_etat",{p_joueur:moi.id,p_code:moi.code});
+  $("porte").hidden=true;$("jeu").hidden=false;$("qui").textContent="Bonjour "+moi.nom;
+  $("pts").textContent=pl(s.questions.reduce((a,q)=>a+(q.points||0),0));
+  const a=s.questions.filter(q=>q.reponse==null&&!s.termine),f=s.questions.filter(q=>q.reponse!=null||s.termine),z=$("questions");z.replaceChildren();
+  if(a.length){z.append(el("h2","",a.length>1?`${a.length} questions t'attendent`:a[0].retard?"Une question t'attend":"La question de la semaine"));a.forEach((q,i)=>z.append(carte(q,s,i===0)))}
+  if(f.length){z.append(el("h2","","Tes réponses"));f.forEach(q=>z.append(carte(q,s,false)))}
+  $("suite").textContent=s.termine?"Le quiz est terminé. Rendez-vous au méchoui !":s.prochaine?(s.questions.length?"Prochaine question : ":"Première question : ")+jour(s.prochaine)+".":"C'était la dernière question. Rendez-vous au méchoui !";
+  await classement();
+}
+$("f").onsubmit=async e=>{e.preventDefault();$("err").hidden=true;$("go").disabled=true;
+  try{const code=$("code").value.trim(),j=await appel("quiz_entrer",{p_nom:$("nom").value,p_code:code});moi={...j,code};if(!ESSAI)mem.set(moi);await charge()}
+  catch(x){$("err").textContent=x.message;$("err").hidden=false}$("go").disabled=false};
+$("sortir").onclick=()=>{mem.set(null);moi=null;$("jeu").hidden=true;$("porte").hidden=false;$("f").reset();classement()};
+(async()=>{$("essai").hidden=!ESSAI;moi=ESSAI?null:mem.get();
+  if(moi){try{await charge();return}catch(e){if(e.refus){mem.set(null);moi=null}else{$("err").textContent=e.message;$("err").hidden=false}}}
+  $("porte").hidden=false;classement()})();
+</script>
+</body>
+</html>
