@@ -18,6 +18,8 @@ header p{margin:12px auto 0;max-width:34em}
 header{position:relative}.retour{position:absolute;left:12px;top:10px;color:#fff;padding:10px}.logo{display:block;width:min(46vw,190px);height:auto;margin:0 auto 14px}
 .niv{display:inline-block;font:700 17px/1 "League Spartan",Arial,sans-serif;color:#fff;border-radius:6px;padding:7px 10px 5px;margin-right:8px}.n1{background:#1f7a4d}.n2{background:#9a5b00}.n3{background:#a8382f}
 .date{font:700 21px/1.2 "League Spartan",Arial,sans-serif;margin:24px 0 10px}.date::first-letter{text-transform:uppercase}
+.t{margin-top:0}.chrono{height:14px;border-radius:7px;background:var(--trait);overflow:hidden;margin:14px 0 6px}.chrono i{display:block;height:100%;width:100%;background:var(--bleu);transform-origin:0 0}.chrono.vite i{background:var(--non)}
+.reste{font:700 20px/1.2 "League Spartan",Arial,sans-serif;margin:0;font-variant-numeric:tabular-nums}
 .plus{width:100%;background:#fff;color:var(--bleu);margin-bottom:28px}
 main{max-width:720px;margin:0 auto;padding:26px 18px 60px}
 section{margin-bottom:38px}
@@ -87,7 +89,11 @@ ul{padding-left:1.2em;margin:0}li{margin:6px 0}
     <ul>
       <li>À chaque date, trois questions : une facile (<strong>10 points</strong>), une moyenne (<strong>20 points</strong>) et une difficile (<strong>30 points</strong>).</li>
       <li>Tu as 7 jours pour répondre. Après, la question reste ouverte, mais elle vaut <strong>moitié moins</strong>. On peut donc commencer quand on veut.</li>
-      <li>Une seule réponse par question, sans retour en arrière.</li>
+      <li>Le chrono démarre dès que tu ouvres une question : 30 à 40 secondes, 90 pour les énigmes et les calculs. </li>
+      <li><strong>Reste sur la page !</strong> Si tu la quittes, la recharges ou changes d'onglet ou d'appli pendant une question, c'est 0 point.</li>
+      <li>Une seule réponse par question. Pas de réponse à temps : 0 point.</li>
+      <li>Tu sais tout de suite si c'est juste. La bonne réponse s'affiche au bout de 7 jours, alors ne la souffle pas aux autres !</li>
+      <li>Un seul compte par personne. L'organisateur voit les temps de réponse et les comptes créés sur le même appareil, et peut retirer un tricheur.</li>
       <li>Fin du quiz le dimanche 1er août 2027 à 10 h.</li>
       <li>Bonus de départ pour les Jeux Jeannettiques 2027 : <strong>10 points</strong> au premier du quiz, <strong>8</strong> au deuxième, <strong>6</strong> au troisième et <strong>2</strong> à tous les autres participants.</li>
     </ul>
@@ -116,17 +122,20 @@ async function trouveCle(){
 const $=i=>document.getElementById(i);let ESSAI=false;
 const mem={get(){try{return JSON.parse(localStorage.getItem("quiz2027"))}catch{return null}},set(v){try{v?localStorage.setItem("quiz2027",JSON.stringify(v)):localStorage.removeItem("quiz2027")}catch{}}};
 let moi=null;
+function appareil(){try{let a=localStorage.getItem("quiz-appareil");if(!a){a=crypto.randomUUID();localStorage.setItem("quiz-appareil",a)}return a}catch{return null}}
 const demo={joueurs:[{nom:"Exemple Lucie",points:20,reponses:2},{nom:"Exemple Paul",points:10,reponses:2}],
  q:[[1,"Culture G","Combien y a-t-il de jours dans une semaine ?",["5","6","7","8"],3],[2,"Animaux","🐝 🍯 Que fabrique-t-elle ?",["Du miel","Du lait","De la soie","Du sucre"],1],[3,"Énigme","Combien font 7 x 8 ?",["54","56","64","48"],2]].map(([n,t,q,c,b])=>({num:n,niveau:n,valeur:n*10,theme:t,question:q,choix:c,b,e:"Question d'essai, elle n'est pas dans le vrai quiz.",ouvre_le:"2027-01-01",retard:false}))};
-async function appel(f,p={}){
+async function appel(f,p={},garde=false){
   if(ESSAI){
     if(f==="quiz_entrer"){if(!/^\d{4}$/.test(p.p_code))throw Error("Le code doit faire 4 chiffres.");return{id:"essai",nom:p.p_nom.trim()}}
-    if(f==="quiz_repondre"){const q=demo.q.find(x=>x.num===p.p_num);q.reponse=p.p_choix;q.bonne=q.b;q.explication=q.e;q.points=p.p_choix===q.b?q.valeur:0;return{}}
-    if(f==="quiz_etat")return{termine:false,total:273,prochaine:"2027-01-04",questions:demo.q.map(({b,e,...x})=>x)};
+    const q=demo.q.find(x=>x.num===p.p_num);
+    if(f==="quiz_ouvrir"){q.t0??=Date.now();return{question:q.question,choix:q.choix,secondes:30,reste:30-(Date.now()-q.t0)/1000}}
+    if(f==="quiz_repondre"){q.reponse=p.p_choix;q.points=p.p_choix===q.b?q.valeur:0;return{points:q.points,trop_tard:p.p_choix<1}}
+    if(f==="quiz_etat")return{termine:false,total:273,prochaine:"2027-01-04",questions:demo.q.map(({b,e,t0,question,choix,...x})=>({...x,secondes:30,faite:x.reponse!=null,visible_le:"2027-01-08",...(x.reponse!=null?{question,choix}:{})}))};
     const l=[...demo.joueurs];if(moi)l.push({nom:moi.nom,points:demo.q.reduce((s,x)=>s+(x.points||0),0),reponses:demo.q.filter(x=>x.reponse).length});
     l.sort((a,b)=>b.points-a.points);return l.map(x=>({...x,rang:1+l.filter(y=>y.points>x.points).length}));
   }
-  let r;try{r=await fetch(SUPABASE_URL+"/rest/v1/rpc/"+f,{method:"POST",headers:{apikey:SUPABASE_KEY,...(SUPABASE_KEY.startsWith("sb_")?{}:{Authorization:"Bearer "+SUPABASE_KEY}),"Content-Type":"application/json"},body:JSON.stringify(p)})}
+  let r;try{r=await fetch(SUPABASE_URL+"/rest/v1/rpc/"+f,{method:"POST",keepalive:garde,headers:{apikey:SUPABASE_KEY,...(SUPABASE_KEY.startsWith("sb_")?{}:{Authorization:"Bearer "+SUPABASE_KEY}),"Content-Type":"application/json"},body:JSON.stringify(p)})}
   catch{throw Error("Pas de connexion. Réessaie dans un instant.")}
   const d=await r.json().catch(()=>null);
   if(!r.ok){const e=Error(d&&d.code==="P0001"?d.message:"Le quiz ne répond pas. Réessaie dans un instant.");e.refus=!!d&&d.code==="P0001";throw e}
@@ -135,22 +144,47 @@ async function appel(f,p={}){
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const jour=d=>new Date(d+"T12:00:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
 const pl=n=>n+(n>1?" points":" point");
+// Ordre des choix différent pour chaque joueur
+function melange(n,num){let h=2166136261;for(const c of moi.id+num)h=Math.imul(h^c.charCodeAt(0),16777619);
+  const o=[...Array(n).keys()];if(n===2)return o;for(let i=n-1;i>0;i--){h=Math.imul(h^(h>>>13),16777619);const j=(h>>>0)%(i+1);[o[i],o[j]]=[o[j],o[i]]}return o}
+let enCours=false;
+function entete(q,etat){const h=el("div","t");h.append(el("span","niv n"+q.niveau,["Facile","Moyen","Difficile"][q.niveau-1]),q.theme+(!q.faite&&!etat.termine?` · ${pl(q.valeur)}`:""));return h}
+function dire(e){$("alerte").textContent=e.message;$("alerte").hidden=false;$("alerte").scrollIntoView({block:"center"})}
 function carte(q,etat,une){
-  const c=el("article","q"+(une?" une":"")),fait=q.reponse!=null;
-  const h=el("div","t");h.append(el("span","niv n"+q.niveau,["Facile","Moyen","Difficile"][q.niveau-1]),q.theme+(!fait&&!etat.termine?` · ${pl(q.valeur)}`:""));c.append(h);
-  c.append(el("h3","",q.question));
-  const g=el("div","choix");let sel=null;
-  const v=el("button","valider","Valider ma réponse");v.disabled=true;v.style.opacity=.5;
-  q.choix.forEach((t,i)=>{const n=i+1,b=el("button","",t);b.type="button";
-    if(q.bonne!=null){b.disabled=true;if(n===q.bonne){b.className="bon";b.textContent=t+" ✓"}else if(n===q.reponse){b.className="faux";b.textContent=t+" ✗"}}
-    else{b.setAttribute("aria-pressed","false");b.onclick=()=>{sel=n;[...g.children].forEach(x=>{x.className="";x.setAttribute("aria-pressed","false")});b.className="sel";b.setAttribute("aria-pressed","true");v.disabled=false;v.style.opacity=1}}
-    g.append(b)});
-  c.append(g);
-  if(q.bonne==null){v.onclick=async()=>{v.disabled=true;[...g.children].forEach(b=>b.disabled=true);$("alerte").hidden=true;
-      try{await appel("quiz_repondre",{p_joueur:moi.id,p_code:moi.code,p_num:q.num,p_choix:sel});await charge()}
-      catch(e){$("alerte").textContent=e.message;$("alerte").hidden=false;$("alerte").scrollIntoView({block:"center"});if(e.refus)charge().catch(()=>{});else{v.disabled=false;[...g.children].forEach(b=>b.disabled=false)}}};c.append(v)}
-  else{const p=el("p","res");p.append(el("b","",!fait?"Tu n'as pas répondu. ":q.points>0?`Bravo, +${pl(q.points)} ! `:"Raté ! "),q.explication||"");c.append(p)}
-  return c;
+  const c=el("article","q"+(une?" une":""));c.append(entete(q,etat));
+  if(!q.faite&&!etat.termine){
+    const v=el("button","valider",`Ouvrir la question (${q.secondes} s)`);v.type="button";
+    v.onclick=async()=>{if(enCours)return;enCours=true;v.disabled=true;$("alerte").hidden=true;
+      try{const o=await appel("quiz_ouvrir",{p_joueur:moi.id,p_code:moi.code,p_num:q.num});if(o.erreur)throw Object.assign(Error(o.erreur),{refus:true});joue(c,q,etat,o)}
+      catch(e){enCours=false;v.disabled=false;dire(e);if(e.refus)charge().catch(()=>{})}};
+    c.append(v);return c}
+  c.append(el("h3","",q.question));const g=el("div","choix");
+  melange(q.choix.length,q.num).forEach(i=>{const n=i+1,b=el("button","",q.choix[i]);b.disabled=true;
+    if(n===q.bonne||(n===q.reponse&&q.points>0)){b.className="bon";b.textContent+=" ✓"}else if(n===q.reponse){b.className="faux";b.textContent+=" ✗"}g.append(b)});
+  c.append(g);const p=el("p","res");
+  p.append(el("b","",!q.faite?"Tu n'as pas joué cette question. ":q.points>0?`Bravo, +${pl(q.points)} ! `:q.reponse>0?"Raté ! ":q.reponse<0?"Page quittée : 0 point. ":"Temps écoulé ! "),q.bonne!=null?q.explication||"":(q.points>0?"Explication":"Bonne réponse")+` le ${jour(q.visible_le)}.`);
+  c.append(p);return c;
+}
+// La question ouverte, avec son chrono
+function joue(c,q,etat,o){
+  const fin=performance.now()+o.reste*1000;let fini=false,sel=0;
+  document.querySelectorAll("#questions .valider,#questions .plus").forEach(b=>{b.disabled=true;b.style.opacity=.5});
+  c.className="q une";c.replaceChildren(entete(q,etat));
+  const ch=el("div","chrono"),barre=el("i"),rs=el("p","reste");ch.append(barre);c.append(ch,rs,el("p","t","Ne quitte pas la page, sinon c'est 0 point."),el("h3","",o.question));
+  const g=el("div","choix"),v=el("button","valider","Valider ma réponse");v.type="button";v.disabled=true;v.style.opacity=.5;
+  melange(o.choix.length,q.num).forEach(i=>{const b=el("button","",o.choix[i]);b.type="button";b.setAttribute("aria-pressed","false");
+    b.onclick=()=>{sel=i+1;[...g.children].forEach(x=>{x.className="";x.setAttribute("aria-pressed","false")});b.className="sel";b.setAttribute("aria-pressed","true");v.disabled=false;v.style.opacity=1};g.append(b)});
+  c.append(g,v);c.scrollIntoView({block:"start"});
+  const parti=()=>{if(document.hidden)envoie(-1)},quitte=()=>envoie(-1);
+  document.addEventListener("visibilitychange",parti);addEventListener("pagehide",quitte);
+  const envoie=async choix=>{if(fini)return;fini=true;document.removeEventListener("visibilitychange",parti);removeEventListener("pagehide",quitte);clearInterval(t);v.disabled=true;[...g.children].forEach(b=>b.disabled=true);
+    for(let essai=0;;essai++){
+      try{await appel("quiz_repondre",{p_joueur:moi.id,p_code:moi.code,p_num:q.num,p_choix:choix},true);break}
+      catch(e){if(e.refus||essai>=2){dire(e);break}await new Promise(r=>setTimeout(r,700))}}
+    enCours=false;$("sortir").disabled=false;charge(q.num).catch(dire)};
+  const tic=()=>{const r=Math.max(0,(fin-performance.now())/1000);barre.style.transform=`scaleX(${Math.min(1,r/o.secondes)})`;ch.classList.toggle("vite",r<=10);
+    const x=Math.ceil(r)+" s";if(rs.textContent!==x)rs.textContent=x;if(r<=0)envoie(sel)};
+  $("sortir").disabled=true;const t=setInterval(tic,100);tic();v.onclick=()=>envoie(sel);
 }
 const vues={};
 // Affiche les questions par date, quelques-unes à la fois.
@@ -168,20 +202,23 @@ async function classement(){
     l.forEach(j=>{const r=el("tr",moi&&j.nom===moi.nom?"toi":"");r.append(el("td","",j.rang),el("td","",j.nom),el("td","",j.points));t.append(r)});z.append(t)
   }catch(e){$("classement").textContent=e.message}
 }
-async function charge(){
+async function charge(vient){
   const s=await appel("quiz_etat",{p_joueur:moi.id,p_code:moi.code});
   $("porte").hidden=true;$("jeu").hidden=false;$("qui").textContent="Bonjour "+moi.nom;
   $("pts").textContent=pl(s.questions.reduce((a,q)=>a+(q.points||0),0));
-  const a=s.questions.filter(q=>q.reponse==null&&!s.termine),f=s.questions.filter(q=>q.reponse!=null||s.termine),z=$("questions");z.replaceChildren();
+  const a=s.questions.filter(q=>!q.faite&&!s.termine),f=s.questions.filter(q=>q.faite||s.termine),z=$("questions");z.replaceChildren();
   const recent=a.filter(q=>!q.retard),vieux=a.filter(q=>q.retard);
+  if(a.length)z.append(el("p","","Le chrono part dès que tu ouvres une question. Ne quitte pas la page avant d'avoir répondu, sinon c'est 0 point."));
   if(recent.length){z.append(el("h2","",recent.length>1?`${recent.length} questions t'attendent`:"Une question t'attend"));liste(z,recent,s,9,"or")}
   if(vieux.length){z.append(el("h2","",`À rattraper, pour la moitié des points (${vieux.length})`));liste(z,vieux,s,recent.length?0:3,"vieux")}
   if(f.length){z.append(el("h2","",`Tes réponses (${f.length})`));liste(z,f,s,3,"faites")}
   $("suite").textContent=s.termine?"Le quiz est terminé. Rendez-vous au méchoui !":s.prochaine?(s.questions.length?"Prochaines questions : ":"Premières questions : ")+jour(s.prochaine)+".":"C'étaient les dernières questions. Rendez-vous au méchoui !";
+  // Le résultat de la question qu'on vient de jouer reste en haut
+  const d=vient&&f.find(q=>q.num===vient);if(d){const c=carte(d,s,true);z.prepend(c);c.scrollIntoView({block:"center"})}
   await classement();
 }
 $("f").onsubmit=async e=>{e.preventDefault();$("err").hidden=true;$("go").disabled=true;
-  try{const code=$("code").value.trim(),j=await appel("quiz_entrer",{p_nom:$("nom").value,p_code:code});moi={...j,code};if(!ESSAI)mem.set(moi);await charge()}
+  try{const code=$("code").value.trim(),j=await appel("quiz_entrer",{p_nom:$("nom").value,p_code:code,p_appareil:appareil()});if(j.erreur)throw Error(j.erreur);moi={...j,code};if(!ESSAI)mem.set(moi);await charge()}
   catch(x){$("err").textContent=x.message;$("err").hidden=false}$("go").disabled=false};
 $("sortir").onclick=()=>{mem.set(null);moi=null;$("jeu").hidden=true;$("porte").hidden=false;$("f").reset();classement()};
 (async()=>{if(VIDE){SUPABASE_KEY=await trouveCle()||"";ESSAI=!SUPABASE_KEY}$("essai").hidden=!ESSAI;moi=ESSAI?null:mem.get();
